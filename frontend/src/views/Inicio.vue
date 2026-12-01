@@ -18,6 +18,7 @@ import {
   Save,
   CheckCircle2,
   Building2,
+  Layers,
   Scale,
   Lock,
   AlertCircle,
@@ -134,6 +135,7 @@ const solicitarCrachaAbastecimento = () => {
     !formAbast.value.data ||
     !formAbast.value.marca ||
     !formAbast.value.celula ||
+    !formAbast.value.processo ||
     !formAbast.value.produto ||
     !formAbast.value.quantidade
   ) {
@@ -153,6 +155,7 @@ const solicitarCrachaResiduo = () => {
     !formResiduo.value.data ||
     !formResiduo.value.marca ||
     !formResiduo.value.celula ||
+    !formResiduo.value.processo ||
     !formResiduo.value.produto ||
     !formResiduo.value.quantidade
   ) {
@@ -189,6 +192,7 @@ const confirmarCrachaESalvar = async () => {
       cracha: crachaLimpo,
       marca: formAbast.value.marca,
       celula: formAbast.value.celula.trim().toUpperCase(),
+      processo: formAbast.value.processo.trim().toUpperCase(),
       produto: formAbast.value.produto.trim(),
       qtd: qtdNum,
       valorUnitario: valorUnitarioAbast.value,
@@ -203,14 +207,16 @@ const confirmarCrachaESalvar = async () => {
 
     sucessoAbastecimento.value = true
 
-    // Ao salvar: limpa Produto Químico e Quantidade Abastecida, preservando Data, Marca e Célula
+    // Ao salvar: limpa Produto Químico e Quantidade Abastecida, preservando Data, Marca, Célula e Processo
     const marcaAtual = formAbast.value.marca
     const celulaAtual = formAbast.value.celula
+    const processoAtual = formAbast.value.processo
     formAbast.value = {
       data: formAbast.value.data || obterDataHojeIso(),
       cracha: '',
       marca: marcaAtual,
       celula: celulaAtual,
+      processo: processoAtual,
       produto: '',
       quantidade: '',
     }
@@ -230,6 +236,7 @@ const confirmarCrachaESalvar = async () => {
       cracha: crachaLimpo,
       marca: formResiduo.value.marca,
       celula: formResiduo.value.celula.trim().toUpperCase(),
+      processo: formResiduo.value.processo.trim().toUpperCase(),
       produto: formResiduo.value.produto.trim(),
       qtd: qtdNum,
       valorUnitario: valorUnitarioResiduo.value,
@@ -244,14 +251,16 @@ const confirmarCrachaESalvar = async () => {
 
     sucessoResiduo.value = true
 
-    // Ao salvar: limpa Produto Químico e Quantidade, preservando Data, Marca e Célula
+    // Ao salvar: limpa Produto Químico e Quantidade, preservando Data, Marca, Célula e Processo
     const marcaAtual = formResiduo.value.marca
     const celulaAtual = formResiduo.value.celula
+    const processoAtual = formResiduo.value.processo
     formResiduo.value = {
       data: formResiduo.value.data || obterDataHojeIso(),
       cracha: '',
       marca: marcaAtual,
       celula: celulaAtual,
+      processo: processoAtual,
       produto: '',
       quantidade: '',
     }
@@ -273,6 +282,7 @@ const formAbast = ref({
   cracha: '',
   marca: '',
   celula: '',
+  processo: '',
   produto: '',
   quantidade: '',
 })
@@ -303,6 +313,7 @@ const formResiduo = ref({
   cracha: '',
   marca: '',
   celula: '',
+  processo: '',
   produto: '',
   quantidade: '',
 })
@@ -635,6 +646,27 @@ const formatarMoeda = (valor) => {
                       <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
                     </datalist>
                   </div>
+
+                  <div class="input-group">
+                    <label><Layers :size="15" /> Processo</label>
+                    <input
+                      type="text"
+                      list="lista-processos-inicio-abast"
+                      v-model="formAbast.processo"
+                      :class="[
+                        'modern-input',
+                        { 'input-filled': isCampoPreenchido(formAbast.processo) },
+                      ]"
+                      placeholder="Selecione ou digite o processo..."
+                      @click="abrirLista($event)"
+                      required
+                    />
+                    <datalist id="lista-processos-inicio-abast">
+                      <option v-for="proc in store.processos" :key="proc" :value="proc">
+                        {{ proc }}
+                      </option>
+                    </datalist>
+                  </div>
                 </div>
 
                 <!-- Linha 3: Produto e Quantidade -->
@@ -787,6 +819,27 @@ const formatarMoeda = (valor) => {
                     />
                     <datalist id="lista-celulas-inicio-residuo">
                       <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
+                    </datalist>
+                  </div>
+
+                  <div class="input-group">
+                    <label><Layers :size="15" /> Processo</label>
+                    <input
+                      type="text"
+                      list="lista-processos-inicio-residuo"
+                      v-model="formResiduo.processo"
+                      :class="[
+                        'modern-input',
+                        { 'input-filled': isCampoPreenchido(formResiduo.processo) },
+                      ]"
+                      placeholder="Selecione ou digite o processo..."
+                      @click="abrirLista($event)"
+                      required
+                    />
+                    <datalist id="lista-processos-inicio-residuo">
+                      <option v-for="proc in store.processos" :key="proc" :value="proc">
+                        {{ proc }}
+                      </option>
                     </datalist>
                   </div>
                 </div>

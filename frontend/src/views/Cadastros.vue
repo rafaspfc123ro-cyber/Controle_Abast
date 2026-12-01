@@ -5,6 +5,7 @@ import {
   Tag,
   FlaskConical,
   Building2,
+  Layers,
   Plus,
   Trash2,
   CheckCircle2,
@@ -35,7 +36,7 @@ const router = useRouter()
 const store = useRegistrosStore()
 const authStore = useAuthStore()
 
-// Controle da tela ativa ('marcas' | 'produtos' | 'celulas' | null para menu)
+// Controle da tela ativa ('marcas' | 'produtos' | 'celulas' | 'processos' | 'backup' | null para menu)
 const cadastroAtivo = ref(route.query.tipo || null)
 
 watch(
@@ -170,6 +171,10 @@ const feedbackProduto = ref({ tipo: '', msg: '' })
 const novaCelula = ref('')
 const feedbackCelula = ref({ tipo: '', msg: '' })
 
+// Estado do formulário de Processo
+const novoProcesso = ref('')
+const feedbackProcesso = ref({ tipo: '', msg: '' })
+
 const formatarMoeda = (valor) => {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor || 0)
 }
@@ -283,6 +288,45 @@ const excluirCelula = (celula) => {
 const contarUsosCelula = (celula) => {
   return store.registros.filter((r) => (r.celula || '').toUpperCase() === celula.toUpperCase())
     .length
+}
+
+// Cadastrar Processo
+const salvarProcesso = async () => {
+  if (!novoProcesso.value.trim()) return
+
+  const res = await store.adicionarProcesso(novoProcesso.value.trim().toUpperCase())
+  if (res.ok) {
+    feedbackProcesso.value = { tipo: 'sucesso', msg: res.msg }
+    novoProcesso.value = ''
+  } else {
+    feedbackProcesso.value = { tipo: 'erro', msg: res.msg }
+  }
+
+  setTimeout(() => {
+    feedbackProcesso.value = { tipo: '', msg: '' }
+  }, 3500)
+}
+
+const excluirProcesso = (processo) => {
+  store.abrirConfirmacaoExclusao({
+    titulo: 'Excluir Processo',
+    descricao: `Tem certeza que deseja excluir o processo "${processo}"? Ele deixará de aparecer nas opções de novos lançamentos.`,
+    itemNome: `Processo: ${processo}`,
+    onConfirm: async () => {
+      const res = await store.removerProcesso(processo)
+      return {
+        ok: res.ok,
+        titulo: res.ok ? 'Processo Excluído!' : 'Atenção',
+        msg: res.msg,
+      }
+    },
+  })
+}
+
+const contarUsosProcesso = (processo) => {
+  return store.registros.filter(
+    (r) => (r.processo || '').toUpperCase() === processo.toUpperCase(),
+  ).length
 }
 
 // Conta quantos abastecimentos já usaram a marca
@@ -450,6 +494,8 @@ const itensDetectados = computed(() => {
         lower === 'celula' ||
         lower === 'células' ||
         lower === 'celulas' ||
+        lower === 'processo' ||
+        lower === 'processos' ||
         lower.startsWith('produto') ||
         lower.startsWith('nome')
       ) {
@@ -524,8 +570,16 @@ const estatisticasImportacao = computed(() => {
       novos,
       duplicados: lista.length - novos,
     }
-  } else {
+  } else if (tipo === 'celulas') {
     const existentes = store.celulas.map((c) => c.toUpperCase())
+    const novos = lista.filter((item) => !existentes.includes(item)).length
+    return {
+      total: lista.length,
+      novos,
+      duplicados: lista.length - novos,
+    }
+  } else {
+    const existentes = store.processos.map((p) => p.toUpperCase())
     const novos = lista.filter((item) => !existentes.includes(item)).length
     return {
       total: lista.length,
@@ -572,6 +626,15 @@ const executarImportacao = async () => {
         : res.msg,
     }
     setTimeout(() => (feedbackCelula.value = { tipo: '', msg: '' }), 4000)
+  } else if (tipo === 'processos') {
+    const res = await store.importarProcessosEmLote(lista, substituir)
+    feedbackProcesso.value = {
+      tipo: res.ok ? 'sucesso' : 'erro',
+      msg: res.ok
+        ? `${res.adicionados} processos importados com sucesso! (${res.ignorados} duplicados ignorados)`
+        : res.msg,
+    }
+    setTimeout(() => (feedbackProcesso.value = { tipo: '', msg: '' }), 4000)
   }
 
   fecharModalImportacao()
@@ -594,6 +657,9 @@ const exportarLista = (tipo) => {
   } else if (t === 'celulas') {
     csv = 'Celula\r\n' + store.celulas.join('\r\n')
     nomeArquivo = `celulas_producao_${new Date().toISOString().slice(0, 10)}.csv`
+  } else if (t === 'processos') {
+    csv = 'Processo\r\n' + store.processos.join('\r\n')
+    nomeArquivo = `processos_${new Date().toISOString().slice(0, 10)}.csv`
   }
 
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
@@ -693,6 +759,21 @@ const exportarLista = (tipo) => {
             </div>
           </button>
 
+          <!-- Botão 4: Processos -->
+          <button type="button" @click="cadastroAtivo = 'processos'" class="btn-cadastro-opcao">
+            <div class="opcao-icon-wrap building-glow">
+              <Layers :size="24" />
+            </div>
+            <div class="opcao-text">
+              <h3>Processos</h3>
+              <p>Gerencie os processos disponíveis para abastecimento e resíduo</p>
+            </div>
+            <div class="opcao-meta">
+              <span class="opcao-badge">{{ store.processos.length }} cadastrados</span>
+              <ChevronRight :size="20" class="opcao-arrow" />
+            </div>
+          </button>
+
           <!-- Botão 4: Backup & Segurança de Dados -->
           <button type="button" @click="cadastroAtivo = 'backup'" class="btn-cadastro-opcao">
             <div class="opcao-icon-wrap backup-glow">
@@ -742,6 +823,14 @@ const exportarLista = (tipo) => {
               @click="cadastroAtivo = 'celulas'"
             >
               <Building2 :size="14" /> Células ({{ store.celulas.length }})
+            </button>
+
+            <button
+              type="button"
+              :class="['btn-tab-pill', { active: cadastroAtivo === 'processos' }]"
+              @click="cadastroAtivo = 'processos'"
+            >
+              <Layers :size="14" /> Processos ({{ store.processos.length }})
             </button>
 
             <button
@@ -1120,6 +1209,83 @@ const exportarLista = (tipo) => {
           </div>
         </div>
 
+        <!-- Tela: Processos -->
+        <div v-else-if="cadastroAtivo === 'processos'" class="modern-card cadastro-card">
+          <div class="card-header">
+            <div class="card-icon-title">
+              <div class="icon-wrap building-glow">
+                <Layers :size="20" />
+              </div>
+              <div>
+                <h3>Processos</h3>
+                <p>Gerencie os processos disponíveis na lista suspensa</p>
+              </div>
+            </div>
+            <span class="count-badge">{{ store.processos.length }} processos</span>
+          </div>
+
+          <!-- Alerta Processo -->
+          <div
+            v-if="feedbackProcesso.msg"
+            :class="feedbackProcesso.tipo === 'sucesso' ? 'alert-success' : 'alert-danger'"
+          >
+            <CheckCircle2 v-if="feedbackProcesso.tipo === 'sucesso'" :size="18" />
+            <AlertCircle v-else :size="18" />
+            <span>{{ feedbackProcesso.msg }}</span>
+          </div>
+
+          <!-- Form Adicionar Processo -->
+          <form @submit.prevent="salvarProcesso" class="inline-add-form">
+            <input
+              type="text"
+              v-model="novoProcesso"
+              class="modern-input uppercase-input"
+              placeholder="Nome do processo..."
+              required
+              @input="novoProcesso = novoProcesso.toUpperCase()"
+            />
+            <button type="submit" class="btn-primary btn-emerald">
+              <Plus :size="16" /> Cadastrar Processo
+            </button>
+          </form>
+
+          <!-- Lista de Processos -->
+          <div class="items-list-container">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>Processo</th>
+                  <th class="text-center">Lançamentos</th>
+                  <th v-if="store.isAdmin" class="text-right">Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="store.processos.length === 0">
+                  <td colspan="3" class="text-center text-muted" style="padding: 24px">
+                    Nenhum processo cadastrado. Utilize o campo acima para adicionar.
+                  </td>
+                </tr>
+                <tr v-for="p in store.processos" :key="p">
+                  <td>
+                    <span class="brand-item-badge cell-item-badge">{{ p }}</span>
+                  </td>
+                  <td class="text-center text-muted">{{ contarUsosProcesso(p) }} reg.</td>
+                  <td v-if="store.isAdmin" class="text-right">
+                    <button
+                      type="button"
+                      @click="excluirProcesso(p)"
+                      class="btn-icon-danger"
+                      title="Excluir processo"
+                    >
+                      <Trash2 :size="16" />
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Tela: Backup e Restauração de Dados -->
         <div v-else-if="cadastroAtivo === 'backup'" class="modern-card cadastro-card">
           <div class="card-header">
@@ -1242,7 +1408,9 @@ const exportarLista = (tipo) => {
                           ? 'Marcas de Calçados'
                           : tipoImportacao === 'produtos'
                             ? 'Produtos Químicos'
-                            : 'Células de Produção'
+                            : tipoImportacao === 'celulas'
+                              ? 'Células de Produção'
+                              : 'Processos'
                       }}
                     </h3>
                     <p>
@@ -1282,6 +1450,13 @@ const exportarLista = (tipo) => {
                   @click="tipoImportacao = 'celulas'"
                 >
                   <Building2 :size="14" /> Células
+                </button>
+                <button
+                  type="button"
+                  :class="['btn-lote-type', { active: tipoImportacao === 'processos' }]"
+                  @click="tipoImportacao = 'processos'"
+                >
+                  <Layers :size="14" /> Processos
                 </button>
               </div>
 

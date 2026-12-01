@@ -6,6 +6,7 @@ import {
   Save,
   CheckCircle2,
   Building2,
+  Layers,
   Calendar,
   Scale,
   IdCard,
@@ -49,6 +50,7 @@ const form = ref({
   cracha: '',
   marca: '',
   celula: '',
+  processo: '',
   produto: '',
   quantidade: '',
 })
@@ -95,6 +97,7 @@ const solicitarCracha = () => {
     !form.value.data ||
     !form.value.marca ||
     !form.value.celula ||
+    !form.value.processo ||
     !form.value.produto ||
     !form.value.quantidade
   ) {
@@ -129,6 +132,7 @@ const confirmarCrachaESalvar = async () => {
     cracha: crachaLimpo,
     marca: form.value.marca,
     celula: form.value.celula.trim().toUpperCase(),
+    processo: form.value.processo.trim().toUpperCase(),
     produto: form.value.produto.trim(),
     qtd: qtdNum,
     valorUnitario: valorUnitario.value,
@@ -143,14 +147,16 @@ const confirmarCrachaESalvar = async () => {
 
   sucesso.value = true
 
-  // Ao salvar: limpa Produto Químico e Quantidade, preservando Data, Marca e Célula
+  // Ao salvar: limpa Produto Químico e Quantidade, preservando Data, Marca, Célula e Processo
   const marcaAtual = form.value.marca
   const celulaAtual = form.value.celula
+  const processoAtual = form.value.processo
   form.value = {
     data: form.value.data || obterDataHoje(),
     cracha: '',
     marca: marcaAtual,
     celula: celulaAtual,
+    processo: processoAtual,
     produto: '',
     quantidade: '',
   }
@@ -289,6 +295,33 @@ const confirmarCrachaESalvar = async () => {
             />
             <datalist id="lista-celulas-residuo">
               <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
+            </datalist>
+          </div>
+
+          <!-- Processo: Lista Suspensa Editável -->
+          <div class="input-group">
+            <div class="label-with-link">
+              <label><Layers :size="16" /> Processo</label>
+              <router-link
+                v-if="store.isAdmin"
+                to="/cadastros?tipo=processos"
+                class="link-manage"
+                title="Cadastrar novo processo"
+              >
+                + Gerenciar
+              </router-link>
+            </div>
+            <input
+              type="text"
+              list="lista-processos-residuo"
+              v-model="form.processo"
+              :class="['modern-input', { 'input-filled': isCampoPreenchido(form.processo) }]"
+              placeholder="Selecione ou digite o processo..."
+              @click="abrirLista($event)"
+              required
+            />
+            <datalist id="lista-processos-residuo">
+              <option v-for="proc in store.processos" :key="proc" :value="proc">{{ proc }}</option>
             </datalist>
           </div>
         </div>

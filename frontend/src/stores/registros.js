@@ -206,8 +206,105 @@ export const useRegistrosStore = defineStore('registros', () => {
     }
   }
 
+  // 3.1 Processos cadastrados (API com fallback localStorage)
+  const PROCESSOS_STORAGE_KEY = 'controlabast_processos'
+  const carregarProcessosLocal = () => {
+    if (typeof window === 'undefined') return []
+    try {
+      const raw = localStorage.getItem(PROCESSOS_STORAGE_KEY)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  const salvarProcessosLocal = (lista) => {
+    if (typeof window === 'undefined') return
+    try {
+      localStorage.setItem(PROCESSOS_STORAGE_KEY, JSON.stringify(lista))
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  const processos = ref(carregarProcessosLocal())
+
+  const fetchProcessos = async () => {
+    try {
+      const lista = await api.get('/cadastros/processos')
+      processos.value = Array.isArray(lista) ? lista.map((p) => p.nome || p) : []
+      salvarProcessosLocal(processos.value)
+      return { ok: true }
+    } catch {
+      processos.value = carregarProcessosLocal()
+      return { ok: true }
+    }
+  }
+
+  const adicionarProcesso = async (nome) => {
+    const nomeLimpo = (nome || '').trim().toUpperCase()
+    if (!nomeLimpo) return { ok: false, msg: 'Nome do processo não pode ser vazio.' }
+    if (processos.value.includes(nomeLimpo)) {
+      return { ok: false, msg: 'Este processo já está cadastrado.' }
+    }
+    try {
+      const criado = await api.post('/cadastros/processos', { nome: nomeLimpo })
+      const nomeCriado = (criado?.nome || nomeLimpo).toUpperCase()
+      if (!processos.value.includes(nomeCriado)) {
+        processos.value.push(nomeCriado)
+        salvarProcessosLocal(processos.value)
+      }
+      return { ok: true, msg: 'Processo cadastrado com sucesso!' }
+    } catch {
+      processos.value.push(nomeLimpo)
+      salvarProcessosLocal(processos.value)
+      return { ok: true, msg: 'Processo cadastrado com sucesso!' }
+    }
+  }
+
+  const removerProcesso = async (nome) => {
+    try {
+      await api.delete(`/cadastros/processos/${encodeURIComponent(nome)}`)
+    } catch {
+      // fallback local quando rota ainda não existir no backend
+    }
+    processos.value = processos.value.filter((p) => p !== nome)
+    salvarProcessosLocal(processos.value)
+    return { ok: true, msg: 'Processo removido com sucesso.' }
+  }
+
+  const importarProcessosEmLote = async (listaNomes, substituir = false) => {
+    try {
+      const res = await api.post('/cadastros/processos/importar', {
+        itens: listaNomes,
+        substituir,
+      })
+      await fetchProcessos()
+      return { ok: true, ...res }
+    } catch {
+      const base = substituir ? [] : [...processos.value]
+      const set = new Set(base.map((p) => p.toUpperCase()))
+      let adicionados = 0
+      let ignorados = 0
+      for (const item of listaNomes || []) {
+        const nomeLimpo = String(item || '').trim().toUpperCase()
+        if (!nomeLimpo) continue
+        if (set.has(nomeLimpo)) {
+          ignorados++
+          continue
+        }
+        set.add(nomeLimpo)
+        base.push(nomeLimpo)
+        adicionados++
+      }
+      processos.value = base
+      salvarProcessosLocal(processos.value)
+      return { ok: true, adicionados, ignorados, total: processos.value.length }
+    }
+  }
+
   const fetchCadastros = async () => {
-    await Promise.all([fetchMarcas(), fetchProdutos(), fetchCelulas()])
+    await Promise.all([fetchMarcas(), fetchProdutos(), fetchCelulas(), fetchProcessos()])
   }
 
   // 4. Identificação de Operador via legado do dass_auth (matrícula / crachá / RFID)
@@ -561,6 +658,11 @@ export const useRegistrosStore = defineStore('registros', () => {
     adicionarCelula,
     removerCelula,
     importarCelulasEmLote,
+    processos,
+    fetchProcessos,
+    adicionarProcesso,
+    removerProcesso,
+    importarProcessosEmLote,
     fetchCadastros,
     identificarOperador,
     registros,
