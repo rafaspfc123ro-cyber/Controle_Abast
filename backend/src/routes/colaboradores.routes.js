@@ -1,9 +1,12 @@
 import { Router } from 'express'
+import { requireAuth } from '../middlewares/auth.js'
+import { createRateLimiter } from '../middlewares/rateLimit.js'
 import { identificarColaborador } from '../services/colaboradorService.js'
 
 const router = Router()
+const identificarLimiter = createRateLimiter({ windowMs: 60_000, max: 30 })
 
-router.get('/identificar/:codigo', async (req, res, next) => {
+router.get('/identificar/:codigo', requireAuth, identificarLimiter, async (req, res, next) => {
   try {
     const codigo = String(req.params.codigo || '').trim()
     if (!codigo) {
@@ -17,7 +20,13 @@ router.get('/identificar/:codigo', async (req, res, next) => {
       })
     }
 
-    return res.status(200).json({ colaborador })
+    return res.status(200).json({
+      colaborador: {
+        matricula: colaborador.matricula,
+        nome: colaborador.nome,
+        setor: colaborador.setor,
+      },
+    })
   } catch (err) {
     return next(err)
   }

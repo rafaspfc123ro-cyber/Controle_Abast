@@ -21,21 +21,10 @@ async function run() {
 
   const queryRunner = AppDataSource.createQueryRunner()
   await queryRunner.connect()
-  await queryRunner.startTransaction()
 
   try {
-    await queryRunner.query(`SELECT pg_advisory_xact_lock(CAST($1 AS bigint))`, [
-      MIGRATION_LOCK_KEY,
-    ])
-    await queryRunner.commitTransaction()
-  } catch (err) {
-    await queryRunner.rollbackTransaction()
-    throw err
-  } finally {
-    await queryRunner.release()
-  }
+    await queryRunner.query(`SELECT pg_advisory_lock(CAST($1 AS bigint))`, [MIGRATION_LOCK_KEY])
 
-  try {
     if (action === 'revert') {
       await AppDataSource.undoLastMigration()
       console.log('[DB] Última migration revertida com sucesso.')
@@ -46,6 +35,10 @@ async function run() {
       )
     }
   } finally {
+    await queryRunner
+      .query(`SELECT pg_advisory_unlock(CAST($1 AS bigint))`, [MIGRATION_LOCK_KEY])
+      .catch(() => {})
+    await queryRunner.release()
     await AppDataSource.destroy()
   }
 }

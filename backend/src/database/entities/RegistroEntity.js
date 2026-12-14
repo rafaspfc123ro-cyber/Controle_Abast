@@ -47,6 +47,11 @@ export const RegistroEntity = new EntitySchema({
       length: 120,
       nullable: false,
     },
+    processo: {
+      type: 'varchar',
+      length: 120,
+      nullable: true,
+    },
     produto: {
       type: 'varchar',
       length: 160,

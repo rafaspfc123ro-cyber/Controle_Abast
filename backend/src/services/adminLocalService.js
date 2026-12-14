@@ -10,6 +10,8 @@ function getRepo() {
  * autenticado via dass_auth a Admin Master automaticamente.
  */
 export async function ensureFirstMasterIfEmpty(userPayload) {
+  if (!userPayload?.is_admin) return null
+
   const repo = getRepo()
   const total = await repo.count()
   if (total > 0) return null
@@ -17,16 +19,22 @@ export async function ensureFirstMasterIfEmpty(userPayload) {
   const matricula = String(userPayload?.matricula || userPayload?.usuario || '').trim()
   if (!matricula) return null
 
-  const novoMaster = repo.create({
-    matricula,
-    usuario: userPayload?.usuario ? String(userPayload.usuario).trim() : null,
-    nome: String(userPayload?.nome || userPayload?.usuario || matricula).trim(),
-    perfil: 'Master',
-    isMaster: true,
-    ativo: true,
-  })
+  await repo
+    .createQueryBuilder()
+    .insert()
+    .into(AdminLocalEntity)
+    .values({
+      matricula,
+      usuario: userPayload?.usuario ? String(userPayload.usuario).trim() : null,
+      nome: String(userPayload?.nome || userPayload?.usuario || matricula).trim(),
+      perfil: 'Master',
+      isMaster: true,
+      ativo: true,
+    })
+    .orIgnore()
+    .execute()
 
-  return repo.save(novoMaster)
+  return repo.findOne({ where: { matricula } })
 }
 
 export async function findActiveLocalAdmin(matricula, usuario = null) {
