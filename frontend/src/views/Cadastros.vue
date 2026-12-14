@@ -25,24 +25,25 @@ import {
   Check,
   Lock,
   LogIn,
-  HardDrive,
+  UserCheck,
 } from 'lucide-vue-next'
 import { useRegistrosStore } from '../stores/registros'
 import { useAuthStore } from '../stores/auth'
 import BrandLogo from '../components/BrandLogo.vue'
+import Usuarios from './Usuarios.vue'
 
 const route = useRoute()
 const router = useRouter()
 const store = useRegistrosStore()
 const authStore = useAuthStore()
 
-// Controle da tela ativa ('marcas' | 'produtos' | 'celulas' | 'processos' | 'backup' | null para menu)
-const cadastroAtivo = ref(route.query.tipo || null)
+// Controle da tela ativa ('marcas' | 'produtos' | 'celulas' | 'processos' | null para menu)
+const cadastroAtivo = ref(route.query.tipo && route.query.tipo !== 'backup' ? route.query.tipo : null)
 
 watch(
   () => route.query.tipo,
   (novo) => {
-    if (novo) {
+    if (novo && novo !== 'backup') {
       cadastroAtivo.value = novo
     }
   },
@@ -51,6 +52,7 @@ watch(
 // Estado do formulário de Marca
 const novaMarca = ref('')
 const novaLogoPreview = ref(null)
+const novaLogoFile = ref(null)
 const fileInputNovaMarca = ref(null)
 const fileInputAlterarMarca = ref(null)
 const marcaParaAlterarLogo = ref(null)
@@ -99,7 +101,18 @@ const processarImagemLogo = (file, callback) => {
         }
       }
       ctx.putImageData(imgData, 0, 0)
-      callback(canvas.toDataURL('image/png'))
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'logo'
+            const processedFile = new File([blob], `${baseName}.png`, { type: 'image/png' })
+            callback(processedFile)
+          } else {
+            callback(file)
+          }
+        },
+        'image/png',
+      )
     }
     img.src = e.target.result
   }
@@ -109,15 +122,23 @@ const processarImagemLogo = (file, callback) => {
 const onFileChangeNovaMarca = (event) => {
   const file = event.target.files && event.target.files[0]
   if (file) {
-    processarImagemLogo(file, (base64) => {
-      novaLogoPreview.value = base64
+    processarImagemLogo(file, (processedFile) => {
+      if (novaLogoPreview.value) {
+        URL.revokeObjectURL(novaLogoPreview.value)
+      }
+      novaLogoFile.value = processedFile
+      novaLogoPreview.value = URL.createObjectURL(processedFile)
     })
   }
   event.target.value = ''
 }
 
 const limparNovaLogo = () => {
+  if (novaLogoPreview.value) {
+    URL.revokeObjectURL(novaLogoPreview.value)
+  }
   novaLogoPreview.value = null
+  novaLogoFile.value = null
 }
 
 const abrirUploadParaMarca = (marca) => {
@@ -131,8 +152,8 @@ const onFileChangeAlterarMarca = (event) => {
   const file = event.target.files && event.target.files[0]
   const marca = marcaParaAlterarLogo.value
   if (file && marca) {
-    processarImagemLogo(file, async (base64) => {
-      const res = await store.definirLogoMarca(marca, base64)
+    processarImagemLogo(file, async (processedFile) => {
+      const res = await store.definirLogoMarca(marca, processedFile)
       feedbackMarca.value = res.ok
         ? { tipo: 'sucesso', msg: `Logo da marca "${marca}" atualizada com sucesso!` }
         : { tipo: 'erro', msg: res.msg || 'Erro ao salvar logo.' }
@@ -153,7 +174,7 @@ const restaurarLogoMarca = async (marca) => {
   await store.removerLogoMarca(marca)
   feedbackMarca.value = {
     tipo: 'sucesso',
-    msg: `Logo personalizada de "${marca}" removida (restaurada padrão).`,
+    msg: `Logo de "${marca}" removida do servidor.`,
   }
   setTimeout(() => {
     feedbackMarca.value = { tipo: '', msg: '' }
@@ -184,11 +205,11 @@ const salvarMarca = async () => {
   if (!novaMarca.value.trim()) return
 
   const nome = novaMarca.value.trim()
-  const res = await store.adicionarMarca(nome, novaLogoPreview.value || null)
+  const res = await store.adicionarMarca(nome, novaLogoFile.value || null)
   if (res.ok) {
     feedbackMarca.value = { tipo: 'sucesso', msg: res.msg }
     novaMarca.value = ''
-    novaLogoPreview.value = null
+    limparNovaLogo()
   } else {
     feedbackMarca.value = { tipo: 'erro', msg: res.msg }
   }
@@ -372,45 +393,6 @@ const voltarAoMenu = () => {
   cadastroAtivo.value = null
 }
 
-// Backup e Restauração de Dados
-const fileInputBackupRef = ref(null)
-
-const abrirSeletorArquivoBackup = () => {
-  fileInputBackupRef.value?.click()
-}
-
-const onArquivoBackupSelecionado = (event) => {
-  const file = event.target.files && event.target.files[0]
-  if (!file) return
-
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    try {
-      const json = JSON.parse(e.target.result)
-      store.abrirConfirmacaoExclusao({
-        titulo: 'Restaurar Backup do Sistema',
-        descricao:
-          'Atenção: A restauração substituirá os dados atuais pelos registros deste arquivo de backup. Deseja prosseguir?',
-        itemNome: `Arquivo: ${file.name}`,
-        onConfirm: async () => {
-          const res = await store.importarBackupCompleto(json)
-          return {
-            ok: res.ok,
-            titulo: res.ok ? 'Backup Restaurado!' : 'Atenção',
-            msg: res.msg,
-          }
-        },
-      })
-    } catch {
-      alert(
-        'Não foi possível ler o arquivo. Certifique-se de selecionar um arquivo .json válido gerado pelo ControlAbast.',
-      )
-    }
-  }
-  reader.readAsText(file, 'UTF-8')
-  event.target.value = ''
-}
-
 const onKeydownModal = (e) => {
   if (e.key === 'Escape' && modalImportacaoAberto.value) {
     fecharModalImportacao()
@@ -418,6 +400,9 @@ const onKeydownModal = (e) => {
 }
 
 onMounted(() => {
+  if (store.isAdmin) {
+    store.fetchAdmins()
+  }
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onKeydownModal)
   }
@@ -697,16 +682,12 @@ const exportarLista = (tipo) => {
     <template v-else>
       <!-- Header -->
       <div class="page-header">
-        <div class="header-badge">
-          <Database :size="15" />
-          <span>Setor Químico • Configurações</span>
-        </div>
-        <h1 class="page-title">Cadastros Gerais</h1>
+        <h1 class="page-title">Configurações</h1>
         <p class="page-subtitle">
           {{
             !cadastroAtivo
-              ? 'Selecione abaixo o cadastro que deseja visualizar e gerenciar:'
-              : 'Gerenciamento de itens cadastrados no sistema'
+              ? 'Gerencie marcas, produtos, células, processos e acessos do sistema'
+              : 'Gerenciamento de configurações do sistema'
           }}
         </p>
       </div>
@@ -774,17 +755,17 @@ const exportarLista = (tipo) => {
             </div>
           </button>
 
-          <!-- Botão 4: Backup & Segurança de Dados -->
-          <button type="button" @click="cadastroAtivo = 'backup'" class="btn-cadastro-opcao">
-            <div class="opcao-icon-wrap backup-glow">
-              <HardDrive :size="24" />
+          <!-- Botão 5: Gestão de Acessos -->
+          <button type="button" @click="cadastroAtivo = 'acessos'" class="btn-cadastro-opcao">
+            <div class="opcao-icon-wrap tag-glow">
+              <UserCheck :size="24" />
             </div>
             <div class="opcao-text">
-              <h3>Backup & Dados</h3>
-              <p>Exporte cópia de segurança em JSON ou restaure os dados do sistema</p>
+              <h3>Gestão de Acessos</h3>
+              <p>Controle os colaboradores autorizados a editar e excluir registros</p>
             </div>
             <div class="opcao-meta">
-              <span class="opcao-badge">Segurança</span>
+              <span class="opcao-badge">{{ store.admins.length }} autorizados</span>
               <ChevronRight :size="20" class="opcao-arrow" />
             </div>
           </button>
@@ -796,7 +777,7 @@ const exportarLista = (tipo) => {
         <!-- Barra Superior de Navegação -->
         <div class="cadastro-nav-bar">
           <button type="button" @click="voltarAoMenu" class="btn-back-menu">
-            <ArrowLeft :size="16" /> Voltar aos Cadastros
+            <ArrowLeft :size="16" /> Voltar às Configurações
           </button>
 
           <!-- Abas para alternar rapidamente -->
@@ -806,7 +787,7 @@ const exportarLista = (tipo) => {
               :class="['btn-tab-pill', { active: cadastroAtivo === 'marcas' }]"
               @click="cadastroAtivo = 'marcas'"
             >
-              <Tag :size="14" /> Marcas ({{ store.marcas.length }})
+              Marcas ({{ store.marcas.length }})
             </button>
 
             <button
@@ -814,7 +795,7 @@ const exportarLista = (tipo) => {
               :class="['btn-tab-pill', { active: cadastroAtivo === 'produtos' }]"
               @click="cadastroAtivo = 'produtos'"
             >
-              <FlaskConical :size="14" /> Produtos ({{ store.produtos.length }})
+              Produtos ({{ store.produtos.length }})
             </button>
 
             <button
@@ -822,7 +803,7 @@ const exportarLista = (tipo) => {
               :class="['btn-tab-pill', { active: cadastroAtivo === 'celulas' }]"
               @click="cadastroAtivo = 'celulas'"
             >
-              <Building2 :size="14" /> Células ({{ store.celulas.length }})
+              Células ({{ store.celulas.length }})
             </button>
 
             <button
@@ -830,20 +811,20 @@ const exportarLista = (tipo) => {
               :class="['btn-tab-pill', { active: cadastroAtivo === 'processos' }]"
               @click="cadastroAtivo = 'processos'"
             >
-              <Layers :size="14" /> Processos ({{ store.processos.length }})
+              Processos ({{ store.processos.length }})
             </button>
 
             <button
               type="button"
-              :class="['btn-tab-pill', { active: cadastroAtivo === 'backup' }]"
-              @click="cadastroAtivo = 'backup'"
+              :class="['btn-tab-pill', { active: cadastroAtivo === 'acessos' }]"
+              @click="cadastroAtivo = 'acessos'"
             >
-              <HardDrive :size="14" /> Backup & Dados
+              Gestão de Acessos ({{ store.admins.length }})
             </button>
           </div>
 
-          <!-- Botões de Ação em Lote (Importar / Exportar) - Oculto na aba Backup -->
-          <div v-if="cadastroAtivo !== 'backup'" class="lote-nav-actions">
+          <!-- Botões de Ação em Lote (Importar / Exportar) -->
+          <div v-if="cadastroAtivo !== 'acessos'" class="lote-nav-actions">
             <button
               type="button"
               class="btn-nav-lote btn-nav-import"
@@ -905,7 +886,7 @@ const exportarLista = (tipo) => {
             <input
               type="file"
               ref="fileInputNovaMarca"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               @change="onFileChangeNovaMarca"
               style="display: none"
             />
@@ -945,7 +926,7 @@ const exportarLista = (tipo) => {
           <input
             type="file"
             ref="fileInputAlterarMarca"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp,image/gif"
             @change="onFileChangeAlterarMarca"
             style="display: none"
           />
@@ -984,16 +965,7 @@ const exportarLista = (tipo) => {
                     </div>
                   </td>
                   <td>
-                    <div class="brand-name-wrap">
-                      <span class="brand-item-badge">{{ m }}</span>
-                      <span
-                        v-if="temLogoPersonalizada(m)"
-                        class="custom-logo-pill"
-                        title="Logo personalizada ativa"
-                      >
-                        Personalizada
-                      </span>
-                    </div>
+                    <span class="font-medium">{{ m }}</span>
                   </td>
                   <td class="text-center text-muted">{{ contarUsosMarca(m) }} reg.</td>
                   <td v-if="store.isAdmin" class="text-right">
@@ -1011,7 +983,7 @@ const exportarLista = (tipo) => {
                         type="button"
                         @click="restaurarLogoMarca(m)"
                         class="btn-icon-brand-restore"
-                        title="Restaurar logo padrão"
+                        title="Remover logo"
                       >
                         <RotateCcw :size="15" />
                       </button>
@@ -1019,7 +991,12 @@ const exportarLista = (tipo) => {
                         type="button"
                         @click="excluirMarca(m)"
                         class="btn-icon-danger"
-                        title="Excluir marca"
+                        :disabled="contarUsosMarca(m) > 0"
+                        :title="
+                          contarUsosMarca(m) > 0
+                            ? 'Não é possível excluir: existem lançamentos vinculados'
+                            : 'Excluir marca'
+                        "
                       >
                         <Trash2 :size="16" />
                       </button>
@@ -1121,7 +1098,12 @@ const exportarLista = (tipo) => {
                       type="button"
                       @click="excluirProduto(p.id, p.nome)"
                       class="btn-icon-danger"
-                      title="Excluir produto"
+                      :disabled="contarUsosProduto(p.nome) > 0"
+                      :title="
+                        contarUsosProduto(p.nome) > 0
+                          ? 'Não é possível excluir: existem lançamentos vinculados'
+                          : 'Excluir produto'
+                      "
                     >
                       <Trash2 :size="16" />
                     </button>
@@ -1198,7 +1180,12 @@ const exportarLista = (tipo) => {
                       type="button"
                       @click="excluirCelula(c)"
                       class="btn-icon-danger"
-                      title="Excluir célula"
+                      :disabled="contarUsosCelula(c) > 0"
+                      :title="
+                        contarUsosCelula(c) > 0
+                          ? 'Não é possível excluir: existem lançamentos vinculados'
+                          : 'Excluir célula'
+                      "
                     >
                       <Trash2 :size="16" />
                     </button>
@@ -1286,103 +1273,8 @@ const exportarLista = (tipo) => {
           </div>
         </div>
 
-        <!-- Tela: Backup e Restauração de Dados -->
-        <div v-else-if="cadastroAtivo === 'backup'" class="modern-card cadastro-card">
-          <div class="card-header">
-            <div class="card-icon-title">
-              <div class="icon-wrap backup-glow">
-                <HardDrive :size="20" />
-              </div>
-              <div>
-                <h3>Backup & Segurança de Dados</h3>
-                <p>
-                  Exporte uma cópia completa de segurança ou restaure seus dados a partir de um
-                  arquivo JSON
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="backup-section-content">
-            <div class="backup-stats-grid">
-              <div class="backup-stat-item">
-                <span class="stat-num">{{ store.marcas.length }}</span>
-                <span class="stat-desc">Marcas</span>
-              </div>
-              <div class="backup-stat-item">
-                <span class="stat-num">{{ store.produtos.length }}</span>
-                <span class="stat-desc">Produtos Químicos</span>
-              </div>
-              <div class="backup-stat-item">
-                <span class="stat-num">{{ store.celulas.length }}</span>
-                <span class="stat-desc">Células de Produção</span>
-              </div>
-              <div class="backup-stat-item">
-                <span class="stat-num">{{ store.registros.length }}</span>
-                <span class="stat-desc">Lançamentos Históricos</span>
-              </div>
-            </div>
-
-            <div class="backup-actions-grid">
-              <!-- Card Exportar -->
-              <div class="backup-action-card">
-                <div class="action-card-header">
-                  <div class="icon-circle circle-export">
-                    <Download :size="20" />
-                  </div>
-                  <div>
-                    <h4>Exportar Backup Completo</h4>
-                    <span class="action-card-sub">Download imediato de todos os dados</span>
-                  </div>
-                </div>
-                <p class="action-card-desc">
-                  Gere um arquivo <strong>.json</strong> estruturado contendo todos os cadastros
-                  (marcas, produtos, células, administradores) e todo o histórico de lançamentos
-                  para manter uma cópia de segurança segura.
-                </p>
-                <button
-                  type="button"
-                  @click="store.exportarBackupCompleto"
-                  class="btn-primary btn-backup-action"
-                >
-                  <Download :size="16" /> Baixar Backup (.JSON)
-                </button>
-              </div>
-
-              <!-- Card Restaurar -->
-              <div class="backup-action-card">
-                <div class="action-card-header">
-                  <div class="icon-circle circle-restore">
-                    <Upload :size="20" />
-                  </div>
-                  <div>
-                    <h4>Restaurar Backup</h4>
-                    <span class="action-card-sub">Carregar dados a partir de arquivo JSON</span>
-                  </div>
-                </div>
-                <p class="action-card-desc">
-                  Selecione um arquivo <strong>.json</strong> exportado anteriormente pelo sistema
-                  para recuperar e atualizar os dados no navegador deste dispositivo com confirmação
-                  prévia.
-                </p>
-                <input
-                  ref="fileInputBackupRef"
-                  type="file"
-                  accept=".json,application/json"
-                  style="display: none"
-                  @change="onArquivoBackupSelecionado"
-                />
-                <button
-                  type="button"
-                  @click="abrirSeletorArquivoBackup"
-                  class="btn-secondary btn-backup-action"
-                >
-                  <Upload :size="16" /> Carregar Arquivo de Backup
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- Tela: Gestão de Acessos -->
+        <Usuarios v-else-if="cadastroAtivo === 'acessos'" embedded />
       </div>
 
       <!-- MODAL DE IMPORTAÇÃO EM LOTE / COPIAR E COLAR -->
@@ -2660,131 +2552,5 @@ const exportarLista = (tipo) => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-
-/* ====================================================
-   ESTILOS DE BACKUP & SEGURANÇA DE DADOS
-   ==================================================== */
-.backup-glow {
-  background: #ede9fe;
-  color: #7c3aed;
-}
-
-.backup-section-content {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.backup-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 16px;
-  background: #f8fafc;
-  padding: 18px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-}
-
-.backup-stat-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 4px;
-}
-
-.backup-stat-item .stat-num {
-  font-size: 1.6rem;
-  font-weight: 800;
-  color: var(--primary);
-  line-height: 1.2;
-}
-
-.backup-stat-item .stat-desc {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.backup-actions-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 20px;
-}
-
-.backup-action-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 24px;
-  gap: 16px;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.backup-action-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-}
-
-.action-card-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.action-card-header h4 {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin: 0;
-}
-
-.action-card-sub {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.icon-circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  flex-shrink: 0;
-}
-
-.circle-export {
-  background: #eef2ff;
-  color: var(--primary);
-}
-
-.circle-restore {
-  background: #fef3c7;
-  color: #d97706;
-}
-
-.action-card-desc {
-  font-size: 0.88rem;
-  color: #475569;
-  line-height: 1.5;
-  margin: 0;
-  flex-grow: 1;
-}
-
-.btn-backup-action {
-  width: 100%;
-  justify-content: center;
-  padding: 12px 18px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  border-radius: 8px;
 }
 </style>

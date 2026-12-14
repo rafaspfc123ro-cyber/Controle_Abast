@@ -3,6 +3,13 @@ import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { ShieldCheck, UserPlus, Trash2, AlertCircle, X } from 'lucide-vue-next'
 import { useRegistrosStore } from '../stores/registros'
 
+const props = defineProps({
+  embedded: {
+    type: Boolean,
+    default: false,
+  },
+})
+
 const store = useRegistrosStore()
 
 const modalAddAberto = ref(false)
@@ -101,7 +108,7 @@ onUnmounted(() => {
 <template>
   <div class="usuarios-page">
     <!-- Header Simples -->
-    <div class="page-header">
+    <div v-if="!props.embedded" class="page-header">
       <h1 class="page-title">Gestão de Acessos</h1>
       <p class="page-subtitle">
         Controle de colaboradores autorizados a editar e excluir lançamentos no sistema.
@@ -117,7 +124,6 @@ onUnmounted(() => {
           <strong class="master-info-name">{{ masterAdmin.nome }}</strong>
         </div>
       </div>
-      <span class="master-info-badge">Acesso Permanente</span>
     </div>
 
     <!-- Card: Lista de Pessoas Autorizadas com Botão Interno -->
@@ -126,8 +132,7 @@ onUnmounted(() => {
         <div class="card-header">
           <div>
             <div class="card-title-row">
-              <h3>Pessoas Autorizadas</h3>
-              <span class="count-badge">{{ store.admins.length }}</span>
+              <h3>Pessoas Autorizadas ({{ store.admins.length }})</h3>
             </div>
             <p>Colaboradores com permissão de edição e exclusão</p>
           </div>

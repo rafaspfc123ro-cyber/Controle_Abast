@@ -5,7 +5,6 @@ import ResiduoForm from '../views/ResiduoForm.vue'
 import Registros from '../views/Registros.vue'
 import Cadastros from '../views/Cadastros.vue'
 import Dashboard from '../views/Dashboard.vue'
-import Usuarios from '../views/Usuarios.vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
@@ -25,8 +24,7 @@ const router = createRouter({
     {
       path: '/usuarios',
       name: 'usuarios',
-      component: Usuarios,
-      meta: { requiresAdmin: true },
+      redirect: '/cadastros?tipo=acessos',
     },
   ],
 })

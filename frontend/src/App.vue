@@ -6,9 +6,7 @@ import {
   LayoutDashboard,
   FlaskConical,
   ListFilter,
-  ShieldCheck,
-  Database,
-  UserCheck,
+  Settings,
   Lock,
   LogOut,
 } from 'lucide-vue-next'
@@ -71,7 +69,6 @@ watch(
           </div>
           <div class="logo-text">
             <h2>Control<span>Abast</span></h2>
-            <span class="badge-version">SETOR QUÍMICO</span>
           </div>
         </div>
         <p class="company-tag">Indústria de Calçados</p>
@@ -85,6 +82,12 @@ watch(
             <span>Painel</span>
           </div>
         </router-link>
+        <router-link to="/dashboard">
+          <div class="link-content">
+            <LayoutDashboard :size="19" />
+            <span>Dashboard</span>
+          </div>
+        </router-link>
         <router-link to="/registros">
           <div class="link-content">
             <ListFilter :size="19" />
@@ -93,24 +96,8 @@ watch(
         </router-link>
         <router-link v-if="authStore.isAdmin" to="/cadastros">
           <div class="link-content">
-            <Database :size="19" />
-            <span>Cadastro</span>
-          </div>
-        </router-link>
-        <router-link to="/dashboard">
-          <div class="link-content">
-            <LayoutDashboard :size="19" />
-            <span>Dashboard</span>
-            <span class="badge-dev-pill">Em dev</span>
-          </div>
-        </router-link>
-
-        <!-- Opção que aparece debaixo do dashboard quando autenticado como admin -->
-        <router-link v-if="authStore.isAdmin" to="/usuarios" class="link-admin">
-          <div class="link-content">
-            <UserCheck :size="19" />
-            <span>Gestão de Acessos</span>
-            <span class="badge-admin-pill">Admin</span>
+            <Settings :size="19" />
+            <span>Configurações</span>
           </div>
         </router-link>
       </nav>
@@ -118,11 +105,6 @@ watch(
       <div class="sidebar-footer">
         <!-- Modo Padrão (Não Autenticado) -->
         <div v-if="!authStore.isAuthenticated" class="system-status">
-          <div class="status-indicator">
-            <span class="status-dot"></span>
-            <span class="status-text">Setor Químico Ativo</span>
-          </div>
-          <p class="status-sub"><ShieldCheck :size="14" /> Marcas & Insumos Integrados</p>
           <button type="button" @click="abrirModalLoginAdmin" class="btn-sidebar-admin">
             <Lock :size="13" /> Login
           </button>
@@ -131,8 +113,7 @@ watch(
         <!-- Modo Autenticado (Exibe nome do usuário e opção de sair) -->
         <div v-else class="system-status system-status-admin">
           <div class="admin-status-head">
-            <span class="admin-role-badge">
-              <ShieldCheck :size="13" />
+            <span class="admin-cracha-tag">
               {{
                 authStore.usuario?.isMaster
                   ? 'Master'
@@ -140,7 +121,7 @@ watch(
               }}
             </span>
             <span v-if="authStore.usuario?.cracha" class="admin-cracha-tag">
-              Crachá: {{ authStore.usuario.cracha }}
+              Crachá {{ authStore.usuario.cracha }}
             </span>
           </div>
           <p class="admin-user-name">{{ authStore.usuario?.nome || 'Usuário' }}</p>
@@ -525,6 +506,20 @@ body {
 .modern-input[list]::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
   transform: scale(1.15);
+}
+
+select.modern-input {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 40px;
+}
+
+select.modern-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* Campo preenchido com cor e destaque visual */

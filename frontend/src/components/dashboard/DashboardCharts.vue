@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { PieChart, Factory, Layers, Award } from 'lucide-vue-next'
-import BrandLogo from '../BrandLogo.vue'
 import { formatarMoedaBRL, formatarQuantidade } from './dashboardMockData'
 
 const props = defineProps({
@@ -208,9 +207,6 @@ function nomeCurtoFabrica(nome) {
           >
             <div class="pie-legend-left">
               <span class="pie-color-swatch" :style="{ backgroundColor: fatia.cor }"></span>
-              <span class="mini-logo-wrap">
-                <BrandLogo :marca="fatia.nome" />
-              </span>
               <span class="bar-name">{{ fatia.nome }}</span>
               <span class="share-badge">{{ fatia.percentual.toFixed(1) }}%</span>
             </div>

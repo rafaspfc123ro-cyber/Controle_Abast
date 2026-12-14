@@ -125,9 +125,7 @@ const totalValor = computed(() =>
               </div>
             </td>
             <td>{{ linha.fabrica }}</td>
-            <td>
-              <span class="processo-pill">{{ linha.processo }}</span>
-            </td>
+            <td>{{ linha.processo }}</td>
             <td class="produto-cell">{{ linha.produto }}</td>
             <td class="text-right numeric-cell">{{ formatarQuantidade(linha.qtd) }}</td>
             <td class="text-right valor-cell">{{ formatarMoedaBRL(linha.valorTotal) }}</td>

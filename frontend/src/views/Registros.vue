@@ -448,22 +448,11 @@ const exportarCSV = () => {
 
     <!-- Indicadores Rápidos do Filtro -->
     <div class="summary-pills">
-      <div class="summary-pill">
-        <span class="label">Lançamentos Filtrados:</span>
-        <span class="value">{{ totais.contagem }}</span>
-      </div>
-      <div class="summary-pill">
-        <span class="label">Volume Total:</span>
-        <span class="value highlight">{{ totais.quantidade }} Kg/L</span>
-      </div>
-      <div class="summary-pill">
-        <span class="label">Custo Estimado:</span>
-        <span class="value text-primary font-bold">{{ totais.custoTotal }}</span>
-      </div>
-      <div v-if="filtros.marca !== 'TODAS'" class="summary-pill">
-        <span class="label">Marca:</span>
-        <span class="value font-bold">{{ filtros.marca }}</span>
-      </div>
+      <span><strong>Lançamentos Filtrados:</strong> {{ totais.contagem }}</span>
+      <span>•</span>
+      <span><strong>Volume Total:</strong> {{ totais.quantidade }} Kg/L</span>
+      <span>•</span>
+      <span><strong>Custo Estimado:</strong> {{ totais.custoTotal }}</span>
     </div>
 
     <!-- Erro ao carregar ou operar registros -->
@@ -519,27 +508,12 @@ const exportarCSV = () => {
                   {{ item.tipo }}
                 </span>
               </td>
-              <td class="cell-date">
-                <Calendar :size="14" />
-                {{ item.dataHora }}
-              </td>
-              <td>
-                <span
-                  v-if="item.marca"
-                  class="badge-marca"
-                  :class="`marca-${item.marca.toLowerCase()}`"
-                >
-                  {{ item.marca }}
-                </span>
-                <span v-else class="text-muted">—</span>
-              </td>
+              <td class="cell-date">{{ item.dataHora }}</td>
+              <td>{{ item.marca || '—' }}</td>
               <td class="font-medium">{{ item.celula }}</td>
               <td>{{ item.produto }}</td>
-              <td class="cell-cracha">
-                <span class="cracha-tag" :title="`Matrícula/Crachá: ${item.matricula || item.cracha || '—'}`">
-                  <IdCard :size="13" />
-                  {{ item.nome || item.cracha || '—' }}
-                </span>
+              <td class="cell-cracha" :title="`Matrícula/Crachá: ${item.matricula || item.cracha || '—'}`">
+                {{ item.nome || item.cracha || '—' }}
               </td>
               <td class="text-right font-semibold">
                 {{
@@ -550,10 +524,7 @@ const exportarCSV = () => {
                 }}
                 <span class="unit-label">Kg/L</span>
               </td>
-              <td
-                class="text-right font-bold"
-                :class="item.valorTotal > 0 ? 'text-primary' : 'text-muted'"
-              >
+              <td class="text-right font-medium text-muted">
                 {{ item.valorTotal > 0 ? formatarMoeda(item.valorTotal) : '—' }}
               </td>
               <td v-if="store.isAdmin" class="text-center">
@@ -621,54 +592,51 @@ const exportarCSV = () => {
               <div class="form-grid-edit">
                 <div class="input-group">
                   <label><Tag :size="15" /> Marca</label>
-                  <input
-                    type="text"
-                    list="lista-marcas-edicao"
-                    v-model="formEdicao.marca"
-                    class="modern-input"
-                    placeholder="Selecione ou digite a marca..."
-                    @click="abrirLista($event)"
-                    required
-                  />
-                  <datalist id="lista-marcas-edicao">
+                  <select v-model="formEdicao.marca" class="modern-input" required>
+                    <option value="" disabled>Selecione a marca...</option>
+                    <option
+                      v-if="formEdicao.marca && !store.marcas.includes(formEdicao.marca)"
+                      :value="formEdicao.marca"
+                    >
+                      {{ formEdicao.marca }} (legado)
+                    </option>
                     <option v-for="m in store.marcas" :key="m" :value="m">{{ m }}</option>
-                  </datalist>
+                  </select>
                 </div>
 
                 <div class="input-group">
                   <label><Building2 :size="15" /> Célula de Produção</label>
-                  <input
-                    type="text"
-                    list="lista-celulas-edicao"
-                    v-model="formEdicao.celula"
-                    class="modern-input"
-                    placeholder="Selecione ou digite a célula..."
-                    @click="abrirLista($event)"
-                    required
-                  />
-                  <datalist id="lista-celulas-edicao">
+                  <select v-model="formEdicao.celula" class="modern-input" required>
+                    <option value="" disabled>Selecione a célula...</option>
+                    <option
+                      v-if="formEdicao.celula && !store.celulas.includes(formEdicao.celula)"
+                      :value="formEdicao.celula"
+                    >
+                      {{ formEdicao.celula }} (legado)
+                    </option>
                     <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
-                  </datalist>
+                  </select>
                 </div>
               </div>
 
               <div class="form-grid-edit">
                 <div class="input-group">
                   <label><FlaskConical :size="15" /> Produto Químico</label>
-                  <input
-                    type="text"
-                    list="lista-produtos-edicao"
-                    v-model="formEdicao.produto"
-                    class="modern-input"
-                    placeholder="Selecione ou digite o produto químico..."
-                    @click="abrirLista($event)"
-                    required
-                  />
-                  <datalist id="lista-produtos-edicao">
+                  <select v-model="formEdicao.produto" class="modern-input" required>
+                    <option value="" disabled>Selecione o produto químico...</option>
+                    <option
+                      v-if="
+                        formEdicao.produto &&
+                        !store.produtos.some((p) => p.nome === formEdicao.produto)
+                      "
+                      :value="formEdicao.produto"
+                    >
+                      {{ formEdicao.produto }} (legado)
+                    </option>
                     <option v-for="p in store.produtos" :key="p.id" :value="p.nome">
                       {{ p.nome }}
                     </option>
-                  </datalist>
+                  </select>
                 </div>
 
                 <div class="input-group">
@@ -677,6 +645,7 @@ const exportarCSV = () => {
                     type="number"
                     step="0.001"
                     min="0.001"
+                    max="10000"
                     v-model="formEdicao.qtd"
                     class="modern-input"
                     required
