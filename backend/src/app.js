@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, { Router } from 'express'
@@ -27,6 +28,9 @@ app.use(express.json({ limit: '5mb' }))
 
 const apiRouter = Router()
 
+fs.mkdirSync(env.logosDir, { recursive: true })
+apiRouter.use('/uploads/logos', express.static(env.logosDir))
+
 apiRouter.get('/health', (_req, res) => {
   res.status(200).json({ ok: true, service: 'controle-abast-backend' })
 })
@@ -47,6 +51,9 @@ app.use((_req, res) => {
 
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err)
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ message: 'A imagem da logo deve ter no máximo 2 MB.' })
+  }
   const status = err?.status || 500
   const message = status >= 500 ? 'Erro interno no servidor.' : err.message
   res.status(status).json({ message })

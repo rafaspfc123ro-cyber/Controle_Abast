@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import 'dotenv/config'
 
 const databaseUrl = process.env.DATABASE_URL?.trim()
@@ -20,4 +22,7 @@ export const env = {
   dassAuthUrl: (process.env.DASS_AUTH_URL || 'http://localhost:2123').replace(/\/+$/, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  logosDir: process.env.LOGOS_DIR
+    ? path.resolve(process.env.LOGOS_DIR)
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../uploads/logos'),
 }
