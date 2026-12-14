@@ -3,6 +3,13 @@ const RAW_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:2399/api/controle-abast'
 export const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '')
 
+export function resolveApiUrl(path) {
+  if (!path || typeof path !== 'string') return null
+  if (/^https?:\/\//i.test(path)) return path
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${API_BASE_URL}${normalized}`
+}
+
 export const TOKEN_STORAGE_KEY = 'controlabast_token'
 export const USER_STORAGE_KEY = 'controlabast_user'
 const LEGACY_ADMIN_KEY = 'controlabast_admin_ativo'

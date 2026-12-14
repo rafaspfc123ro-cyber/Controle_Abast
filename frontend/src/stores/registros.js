@@ -1,7 +1,7 @@
 // src/stores/registros.js
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { api } from '../services/api'
+import { api, resolveApiUrl } from '../services/api'
 import { useAuthStore } from './auth'
 
 export const useRegistrosStore = defineStore('registros', () => {
@@ -18,8 +18,9 @@ export const useRegistrosStore = defineStore('registros', () => {
       marcas.value = arr.map((m) => m.nome)
       const mapaLogos = {}
       arr.forEach((m) => {
-        if (m.logoDataUrl) {
-          mapaLogos[m.nome.toUpperCase()] = m.logoDataUrl
+        const url = resolveApiUrl(m.logoUrl)
+        if (url) {
+          mapaLogos[m.nome.toUpperCase()] = url
         }
       })
       logosMarcas.value = mapaLogos
@@ -29,19 +30,23 @@ export const useRegistrosStore = defineStore('registros', () => {
     }
   }
 
-  const adicionarMarca = async (nome, logoDataUrl = null) => {
+  const adicionarMarca = async (nome, logoFile = null) => {
     const nomeLimpo = (nome || '').trim().toUpperCase()
     if (!nomeLimpo) return { ok: false, msg: 'Nome da marca não pode ser vazio.' }
     try {
-      const criada = await api.post('/cadastros/marcas', {
-        nome: nomeLimpo,
-        logoDataUrl,
-      })
+      const formData = new FormData()
+      formData.append('nome', nomeLimpo)
+      if (logoFile instanceof Blob) {
+        formData.append('logo', logoFile, logoFile.name || 'logo.png')
+      }
+
+      const criada = await api.post('/cadastros/marcas', formData)
       if (!marcas.value.includes(criada.nome)) {
         marcas.value.push(criada.nome)
       }
-      if (criada.logoDataUrl) {
-        logosMarcas.value[criada.nome.toUpperCase()] = criada.logoDataUrl
+      const logoResolvida = resolveApiUrl(criada.logoUrl)
+      if (logoResolvida) {
+        logosMarcas.value[criada.nome.toUpperCase()] = logoResolvida
       }
       return { ok: true, msg: 'Marca cadastrada com sucesso!' }
     } catch (err) {
@@ -73,13 +78,21 @@ export const useRegistrosStore = defineStore('registros', () => {
     }
   }
 
-  const definirLogoMarca = async (marca, urlOuBase64) => {
-    if (!marca) return { ok: false }
+  const definirLogoMarca = async (marca, logoFile) => {
+    if (!marca || !(logoFile instanceof Blob)) {
+      return { ok: false, msg: 'Selecione um arquivo de imagem válido.' }
+    }
     try {
-      await api.put(`/cadastros/marcas/${encodeURIComponent(marca)}/logo`, {
-        logoDataUrl: urlOuBase64,
-      })
-      logosMarcas.value[marca.toUpperCase()] = urlOuBase64
+      const formData = new FormData()
+      formData.append('logo', logoFile, logoFile.name || 'logo.png')
+      const res = await api.put(
+        `/cadastros/marcas/${encodeURIComponent(marca)}/logo`,
+        formData,
+      )
+      const logoResolvida = resolveApiUrl(res?.logoUrl)
+      if (logoResolvida) {
+        logosMarcas.value[marca.toUpperCase()] = logoResolvida
+      }
       return { ok: true }
     } catch (err) {
       return { ok: false, msg: err?.message || 'Erro ao salvar logo.' }
@@ -89,9 +102,7 @@ export const useRegistrosStore = defineStore('registros', () => {
   const removerLogoMarca = async (marca) => {
     if (!marca) return { ok: false }
     try {
-      await api.put(`/cadastros/marcas/${encodeURIComponent(marca)}/logo`, {
-        logoDataUrl: null,
-      })
+      await api.delete(`/cadastros/marcas/${encodeURIComponent(marca)}/logo`)
       delete logosMarcas.value[marca.toUpperCase()]
       return { ok: true }
     } catch (err) {
@@ -206,71 +217,42 @@ export const useRegistrosStore = defineStore('registros', () => {
     }
   }
 
-  // 3.1 Processos cadastrados (API com fallback localStorage)
-  const PROCESSOS_STORAGE_KEY = 'controlabast_processos'
-  const carregarProcessosLocal = () => {
-    if (typeof window === 'undefined') return []
-    try {
-      const raw = localStorage.getItem(PROCESSOS_STORAGE_KEY)
-      const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
-    }
-  }
-  const salvarProcessosLocal = (lista) => {
-    if (typeof window === 'undefined') return
-    try {
-      localStorage.setItem(PROCESSOS_STORAGE_KEY, JSON.stringify(lista))
-    } catch {
-      // ignore storage quota errors
-    }
-  }
-
-  const processos = ref(carregarProcessosLocal())
+  // 3.1 Processos cadastrados (API REST)
+  const processos = ref([])
 
   const fetchProcessos = async () => {
     try {
       const lista = await api.get('/cadastros/processos')
       processos.value = Array.isArray(lista) ? lista.map((p) => p.nome || p) : []
-      salvarProcessosLocal(processos.value)
       return { ok: true }
-    } catch {
-      processos.value = carregarProcessosLocal()
-      return { ok: true }
+    } catch (err) {
+      return { ok: false, msg: err?.message || 'Erro ao carregar processos.' }
     }
   }
 
   const adicionarProcesso = async (nome) => {
     const nomeLimpo = (nome || '').trim().toUpperCase()
     if (!nomeLimpo) return { ok: false, msg: 'Nome do processo não pode ser vazio.' }
-    if (processos.value.includes(nomeLimpo)) {
-      return { ok: false, msg: 'Este processo já está cadastrado.' }
-    }
     try {
       const criado = await api.post('/cadastros/processos', { nome: nomeLimpo })
       const nomeCriado = (criado?.nome || nomeLimpo).toUpperCase()
       if (!processos.value.includes(nomeCriado)) {
         processos.value.push(nomeCriado)
-        salvarProcessosLocal(processos.value)
       }
       return { ok: true, msg: 'Processo cadastrado com sucesso!' }
-    } catch {
-      processos.value.push(nomeLimpo)
-      salvarProcessosLocal(processos.value)
-      return { ok: true, msg: 'Processo cadastrado com sucesso!' }
+    } catch (err) {
+      return { ok: false, msg: err?.message || 'Erro ao cadastrar processo.' }
     }
   }
 
   const removerProcesso = async (nome) => {
     try {
       await api.delete(`/cadastros/processos/${encodeURIComponent(nome)}`)
-    } catch {
-      // fallback local quando rota ainda não existir no backend
+      processos.value = processos.value.filter((p) => p !== nome)
+      return { ok: true, msg: 'Processo removido com sucesso.' }
+    } catch (err) {
+      return { ok: false, msg: err?.message || 'Erro ao remover processo.' }
     }
-    processos.value = processos.value.filter((p) => p !== nome)
-    salvarProcessosLocal(processos.value)
-    return { ok: true, msg: 'Processo removido com sucesso.' }
   }
 
   const importarProcessosEmLote = async (listaNomes, substituir = false) => {
@@ -281,25 +263,8 @@ export const useRegistrosStore = defineStore('registros', () => {
       })
       await fetchProcessos()
       return { ok: true, ...res }
-    } catch {
-      const base = substituir ? [] : [...processos.value]
-      const set = new Set(base.map((p) => p.toUpperCase()))
-      let adicionados = 0
-      let ignorados = 0
-      for (const item of listaNomes || []) {
-        const nomeLimpo = String(item || '').trim().toUpperCase()
-        if (!nomeLimpo) continue
-        if (set.has(nomeLimpo)) {
-          ignorados++
-          continue
-        }
-        set.add(nomeLimpo)
-        base.push(nomeLimpo)
-        adicionados++
-      }
-      processos.value = base
-      salvarProcessosLocal(processos.value)
-      return { ok: true, adicionados, ignorados, total: processos.value.length }
+    } catch (err) {
+      return { ok: false, msg: err?.message || 'Erro ao importar processos.' }
     }
   }
 
@@ -584,61 +549,6 @@ export const useRegistrosStore = defineStore('registros', () => {
     return { ok: true }
   }
 
-  // Backup Completo (Exportação JSON)
-  const exportarBackupCompleto = () => {
-    const dadosBackup = {
-      sistema: 'ControlAbast',
-      versao: '1.1',
-      dataExportacao: new Date().toISOString(),
-      marcas: marcas.value,
-      logosMarcas: logosMarcas.value,
-      produtos: produtos.value,
-      celulas: celulas.value,
-      registros: registros.value,
-      admins: admins.value,
-    }
-
-    const dataStr = new Date().toISOString().slice(0, 10)
-    const jsonStr = JSON.stringify(dadosBackup, null, 2)
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `backup_controlabast_${dataStr}.json`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-
-    return { ok: true, msg: 'Backup exportado com sucesso!' }
-  }
-
-  const importarBackupCompleto = async (dadosBackup) => {
-    if (!dadosBackup || typeof dadosBackup !== 'object') {
-      return { ok: false, msg: 'Arquivo de backup inválido ou formato corrompido.' }
-    }
-
-    if (Array.isArray(dadosBackup.marcas)) {
-      await importarMarcasEmLote(dadosBackup.marcas, false)
-    }
-    if (dadosBackup.logosMarcas && typeof dadosBackup.logosMarcas === 'object') {
-      for (const [m, logo] of Object.entries(dadosBackup.logosMarcas)) {
-        await definirLogoMarca(m, logo)
-      }
-    }
-    if (Array.isArray(dadosBackup.produtos)) {
-      await importarProdutosEmLote(dadosBackup.produtos, false)
-    }
-    if (Array.isArray(dadosBackup.celulas)) {
-      await importarCelulasEmLote(dadosBackup.celulas, false)
-    }
-
-    return {
-      ok: true,
-      msg: `Cadastros restaurados com sucesso! (${marcas.value.length} marcas, ${produtos.value.length} produtos e ${celulas.value.length} células)`,
-    }
-  }
-
   return {
     marcas,
     logosMarcas,
@@ -690,7 +600,5 @@ export const useRegistrosStore = defineStore('registros', () => {
     mostrarNotificacaoCentro,
     fecharNotificacaoCentro,
     validarEExecutarExclusao,
-    exportarBackupCompleto,
-    importarBackupCompleto,
   }
 })

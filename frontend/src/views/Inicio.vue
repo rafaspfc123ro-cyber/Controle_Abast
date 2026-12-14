@@ -1,32 +1,21 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Home,
   FlaskConical,
   Trash2,
   Activity,
   ArrowUpRight,
   PlusCircle,
-  Calendar,
   ArrowRight,
-  IdCard,
-  Tag,
   DollarSign,
-  Clock,
   X,
-  Save,
-  CheckCircle2,
-  Building2,
-  Layers,
-  Scale,
-  Lock,
   AlertCircle,
-  Loader2,
   RotateCcw,
 } from 'lucide-vue-next'
 import { useRegistrosStore } from '../stores/registros'
 import BrandLogo from '../components/BrandLogo.vue'
+import LancamentoForm from '../components/LancamentoForm.vue'
 
 const router = useRouter()
 const store = useRegistrosStore()
@@ -108,11 +97,36 @@ const isCampoPreenchido = (valor) => {
   return String(valor).length > 0
 }
 
-// Abrir lista suspensa do datalist no clique do usuário
-const abrirLista = (e) => {
-  if (e?.target && typeof e.target.showPicker === 'function') {
-    e.target.showPicker()
-  }
+const cadastrosFaltantes = computed(() => {
+  const faltantes = []
+  if (!store.marcas.length) faltantes.push('Marcas')
+  if (!store.celulas.length) faltantes.push('Células')
+  if (!store.produtos.length) faltantes.push('Produtos')
+  return faltantes
+})
+
+const validarCamposLancamento = (f) => {
+  const marcaValida = store.marcas.some((m) => m.toUpperCase() === String(f.marca || '').toUpperCase())
+  const celulaValida = store.celulas.some(
+    (c) => c.toUpperCase() === String(f.celula || '').toUpperCase(),
+  )
+  const produtoValido = store.produtos.some(
+    (p) => p.nome.toLowerCase() === String(f.produto || '').toLowerCase(),
+  )
+  const processoValido =
+    store.processos.length === 0 ||
+    store.processos.some((p) => p.toUpperCase() === String(f.processo || '').toUpperCase())
+  const qtdNum = Number(f.quantidade)
+  return (
+    Boolean(f.data) &&
+    marcaValida &&
+    celulaValida &&
+    processoValido &&
+    produtoValido &&
+    Number.isFinite(qtdNum) &&
+    qtdNum >= 0.001 &&
+    qtdNum <= 10000
+  )
 }
 
 // ----------------------------------------------------
@@ -131,14 +145,7 @@ const fecharModalCracha = () => {
 }
 
 const solicitarCrachaAbastecimento = () => {
-  if (
-    !formAbast.value.data ||
-    !formAbast.value.marca ||
-    !formAbast.value.celula ||
-    !formAbast.value.processo ||
-    !formAbast.value.produto ||
-    !formAbast.value.quantidade
-  ) {
+  if (!validarCamposLancamento(formAbast.value)) {
     return
   }
   operacaoPendente.value = 'abastecimento'
@@ -151,14 +158,7 @@ const solicitarCrachaAbastecimento = () => {
 }
 
 const solicitarCrachaResiduo = () => {
-  if (
-    !formResiduo.value.data ||
-    !formResiduo.value.marca ||
-    !formResiduo.value.celula ||
-    !formResiduo.value.processo ||
-    !formResiduo.value.produto ||
-    !formResiduo.value.quantidade
-  ) {
+  if (!validarCamposLancamento(formResiduo.value)) {
     return
   }
   operacaoPendente.value = 'residuo'
@@ -390,18 +390,6 @@ const formatarMoeda = (valor) => {
     <!-- Header -->
     <div class="page-header header-with-actions">
       <div>
-        <div class="header-badge-row">
-          <div class="header-badge">
-            <Home :size="15" />
-            <span>Setor Químico • Calçados</span>
-          </div>
-          <div class="today-indicator">
-            <Clock :size="14" />
-            <span
-              >Hoje: <strong>{{ dataHoje }}</strong></span
-            >
-          </div>
-        </div>
         <h1 class="page-title">Painel</h1>
         <p class="page-subtitle">
           Acompanhamento diário em tempo real das movimentações químicas do dia {{ dataHoje }}
@@ -418,10 +406,6 @@ const formatarMoeda = (valor) => {
         >
           <PlusCircle :size="15" :stroke-width="2.2" class="trigger-icon" />
           <span>Novo Abastecimento</span>
-          <span v-if="painelAberto === 'abastecimento'" class="trigger-status-badge">
-            <span class="badge-dot"></span>
-            Aberto
-          </span>
         </button>
 
         <button
@@ -432,10 +416,6 @@ const formatarMoeda = (valor) => {
         >
           <Trash2 :size="15" :stroke-width="2.2" class="trigger-icon" />
           <span>Resíduos</span>
-          <span v-if="painelAberto === 'residuo'" class="trigger-status-badge">
-            <span class="badge-dot"></span>
-            Aberto
-          </span>
         </button>
       </div>
     </div>
@@ -529,514 +509,15 @@ const formatarMoeda = (valor) => {
               </div>
             </div>
 
-            <!-- Mensagem de Sucesso Abastecimento -->
-            <div
-              v-if="sucessoAbastecimento && painelAberto === 'abastecimento'"
-              class="alert-success panel-alert"
-            >
-              <CheckCircle2 :size="20" />
-              <div>
-                <strong>Abastecimento lançado com sucesso!</strong>
-                <span>
-                  O registro foi salvo e os totais de hoje foram recalculados em tempo real.</span
-                >
-              </div>
+            <!-- Formulário Unificado -->
+            <div class="panel-form-content">
+              <LancamentoForm
+                :key="painelAberto"
+                :tipo="painelAberto === 'abastecimento' ? 'Abastecimento' : 'Resíduo'"
+                compact
+                @cancel="fecharPainel"
+              />
             </div>
-
-            <!-- Mensagem de Sucesso Resíduo -->
-            <div
-              v-if="sucessoResiduo && painelAberto === 'residuo'"
-              class="alert-success panel-alert"
-            >
-              <CheckCircle2 :size="20" />
-              <div>
-                <strong>Resíduo químico registrado com sucesso!</strong>
-                <span> O registro foi salvo e já consta no histórico ambiental de hoje.</span>
-              </div>
-            </div>
-
-            <!-- Formulário: NOVO ABASTECIMENTO -->
-            <div v-if="painelAberto === 'abastecimento'" class="panel-form-content">
-              <!-- Caixinha de Custo Total Calculado -->
-              <div v-if="produtoAbastSelecionado" class="panel-cost-wrapper">
-                <div class="panel-cost-box">
-                  <div class="mini-box-header">
-                    <div class="mini-box-icon">
-                      <DollarSign :size="15" />
-                    </div>
-                    <span class="mini-box-title">Custo Total Estimado</span>
-                  </div>
-                  <div class="mini-box-value">
-                    {{ formatarMoeda(custoTotalAbastCalculado) }}
-                  </div>
-                  <div class="mini-box-footer">
-                    <span class="mini-box-calc">
-                      {{ formAbast.quantidade || '0' }} Kg/L ×
-                      {{ formatarMoeda(valorUnitarioAbast) }}
-                    </span>
-                    <span class="mini-box-sep">•</span>
-                    <span class="mini-box-unit">
-                      Unitário: <strong>{{ formatarMoeda(valorUnitarioAbast) }}</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <form @submit.prevent="solicitarCrachaAbastecimento" class="modern-form">
-                <!-- Linha 1: Data e Crachá -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><Calendar :size="15" /> Data do Abastecimento</label>
-                    <input
-                      type="date"
-                      v-model="formAbast.data"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formAbast.data) },
-                      ]"
-                      required
-                    />
-                  </div>
-
-                  <div class="input-group">
-                    <label><IdCard :size="15" /> Crachá do Operador</label>
-                    <div class="cracha-lock-badge">
-                      <Lock :size="14" />
-                      <span>Solicitado ao clicar em Salvar</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Linha 2: Marca e Célula -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><Tag :size="15" /> Marca</label>
-                    <input
-                      type="text"
-                      list="lista-marcas-inicio-abast"
-                      v-model="formAbast.marca"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formAbast.marca) },
-                      ]"
-                      placeholder="Selecione ou digite a marca..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-marcas-inicio-abast">
-                      <option v-for="m in store.marcas" :key="m" :value="m">{{ m }}</option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Building2 :size="15" /> Célula de Produção</label>
-                    <input
-                      type="text"
-                      list="lista-celulas-inicio-abast"
-                      v-model="formAbast.celula"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formAbast.celula) },
-                      ]"
-                      placeholder="Selecione ou digite a célula..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-celulas-inicio-abast">
-                      <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Layers :size="15" /> Processo</label>
-                    <input
-                      type="text"
-                      list="lista-processos-inicio-abast"
-                      v-model="formAbast.processo"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formAbast.processo) },
-                      ]"
-                      placeholder="Selecione ou digite o processo..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-processos-inicio-abast">
-                      <option v-for="proc in store.processos" :key="proc" :value="proc">
-                        {{ proc }}
-                      </option>
-                    </datalist>
-                  </div>
-                </div>
-
-                <!-- Linha 3: Produto e Quantidade -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><FlaskConical :size="15" /> Produto Químico</label>
-                    <input
-                      type="text"
-                      list="lista-produtos-inicio-abast"
-                      v-model="formAbast.produto"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formAbast.produto) },
-                      ]"
-                      placeholder="Selecione ou digite o produto químico..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-produtos-inicio-abast">
-                      <option v-for="p in store.produtos" :key="p.id" :value="p.nome">
-                        {{ p.nome }}
-                      </option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Scale :size="15" /> Quantidade Abastecida</label>
-                    <div class="input-with-suffix">
-                      <input
-                        type="number"
-                        v-model="formAbast.quantidade"
-                        :class="[
-                          'modern-input',
-                          { 'input-filled': isCampoPreenchido(formAbast.quantidade) },
-                        ]"
-                        step="0.001"
-                        placeholder="0.000"
-                        min="0.001"
-                        required
-                      />
-                      <span
-                        class="suffix"
-                        :class="{ 'suffix-filled': isCampoPreenchido(formAbast.quantidade) }"
-                        >Kg / L</span
-                      >
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Rodapé de Ações do Abastecimento -->
-                <div class="panel-form-footer">
-                  <button type="button" @click="fecharPainel" class="btn-secondary">
-                    Cancelar
-                  </button>
-                  <button type="submit" class="btn-primary">
-                    <Save :size="18" /> Salvar Abastecimento
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            <!-- Formulário: DESTINAÇÃO DE RESÍDUOS -->
-            <div v-if="painelAberto === 'residuo'" class="panel-form-content">
-              <!-- Caixinha de Custo Total Estimado de Resíduo -->
-              <div v-if="produtoResiduoSelecionado" class="panel-cost-wrapper">
-                <div class="panel-cost-box panel-cost-box-amber">
-                  <div class="mini-box-header">
-                    <div class="mini-box-icon mini-box-icon-amber">
-                      <DollarSign :size="15" />
-                    </div>
-                    <span class="mini-box-title mini-box-title-amber"
-                      >Custo Estimado do Resíduo</span
-                    >
-                  </div>
-                  <div class="mini-box-value mini-box-value-amber">
-                    {{ formatarMoeda(custoTotalResiduoCalculado) }}
-                  </div>
-                  <div class="mini-box-footer">
-                    <span class="mini-box-calc">
-                      {{ formResiduo.quantidade || '0' }} Kg/L ×
-                      {{ formatarMoeda(valorUnitarioResiduo) }}
-                    </span>
-                    <span class="mini-box-sep">•</span>
-                    <span class="mini-box-unit">
-                      Unitário: <strong>{{ formatarMoeda(valorUnitarioResiduo) }}</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <form @submit.prevent="solicitarCrachaResiduo" class="modern-form">
-                <!-- Linha 1: Data e Crachá -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><Calendar :size="15" /> Data do Resíduo</label>
-                    <input
-                      type="date"
-                      v-model="formResiduo.data"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formResiduo.data) },
-                      ]"
-                      required
-                    />
-                  </div>
-
-                  <div class="input-group">
-                    <label><IdCard :size="15" /> Crachá</label>
-                    <div class="cracha-lock-badge cracha-lock-amber">
-                      <Lock :size="14" />
-                      <span>Solicitado ao clicar em Salvar</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Linha 2: Marca e Célula -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><Tag :size="15" /> Marca</label>
-                    <input
-                      type="text"
-                      list="lista-marcas-inicio-residuo"
-                      v-model="formResiduo.marca"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formResiduo.marca) },
-                      ]"
-                      placeholder="Selecione ou digite a marca..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-marcas-inicio-residuo">
-                      <option v-for="m in store.marcas" :key="m" :value="m">{{ m }}</option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Building2 :size="15" /> Célula</label>
-                    <input
-                      type="text"
-                      list="lista-celulas-inicio-residuo"
-                      v-model="formResiduo.celula"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formResiduo.celula) },
-                      ]"
-                      placeholder="Selecione ou digite a célula..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-celulas-inicio-residuo">
-                      <option v-for="c in store.celulas" :key="c" :value="c">{{ c }}</option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Layers :size="15" /> Processo</label>
-                    <input
-                      type="text"
-                      list="lista-processos-inicio-residuo"
-                      v-model="formResiduo.processo"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formResiduo.processo) },
-                      ]"
-                      placeholder="Selecione ou digite o processo..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-processos-inicio-residuo">
-                      <option v-for="proc in store.processos" :key="proc" :value="proc">
-                        {{ proc }}
-                      </option>
-                    </datalist>
-                  </div>
-                </div>
-
-                <!-- Linha 3: Produto e Quantidade -->
-                <div class="form-grid">
-                  <div class="input-group">
-                    <label><FlaskConical :size="15" /> Produto</label>
-                    <input
-                      type="text"
-                      list="lista-produtos-inicio-residuo"
-                      v-model="formResiduo.produto"
-                      :class="[
-                        'modern-input',
-                        { 'input-filled': isCampoPreenchido(formResiduo.produto) },
-                      ]"
-                      placeholder="Selecione ou digite o produto..."
-                      @click="abrirLista($event)"
-                      required
-                    />
-                    <datalist id="lista-produtos-inicio-residuo">
-                      <option v-for="p in store.produtos" :key="p.id" :value="p.nome">
-                        {{ p.nome }}
-                      </option>
-                    </datalist>
-                  </div>
-
-                  <div class="input-group">
-                    <label><Scale :size="15" /> Quantidade</label>
-                    <div class="input-with-suffix">
-                      <input
-                        type="number"
-                        v-model="formResiduo.quantidade"
-                        :class="[
-                          'modern-input',
-                          { 'input-filled': isCampoPreenchido(formResiduo.quantidade) },
-                        ]"
-                        step="0.001"
-                        placeholder="0.000"
-                        min="0.001"
-                        required
-                      />
-                      <span
-                        class="suffix"
-                        :class="{ 'suffix-filled': isCampoPreenchido(formResiduo.quantidade) }"
-                        >Kg / L</span
-                      >
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Rodapé de Ações de Resíduo -->
-                <div class="panel-form-footer">
-                  <button type="button" @click="fecharPainel" class="btn-secondary">
-                    Cancelar
-                  </button>
-                  <button type="submit" class="btn-primary btn-amber">
-                    <Save :size="18" /> Salvar Resíduo
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
-    <!-- Modal Flutuante de Confirmação do Crachá do Operador (Solicitado ao Salvar) -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div
-          v-if="modalCrachaAberto"
-          class="floating-modal-backdrop cracha-modal-backdrop"
-          @click.self="fecharModalCracha"
-          aria-modal="true"
-          role="dialog"
-        >
-          <div class="cracha-modal-card">
-            <div class="cracha-modal-header">
-              <div
-                class="cracha-modal-icon"
-                :class="
-                  operacaoPendente === 'abastecimento' ? 'icon-circle-abast' : 'icon-circle-residuo'
-                "
-              >
-                <IdCard :size="24" />
-              </div>
-              <div class="cracha-modal-titles">
-                <h3>Identificação do Operador</h3>
-                <p>
-                  Aproxime o crachá/RFID ou digite a matrícula para confirmar e salvar o
-                  {{ operacaoPendente === 'abastecimento' ? 'abastecimento' : 'resíduo' }}
-                </p>
-              </div>
-              <button
-                type="button"
-                @click="fecharModalCracha"
-                class="btn-close-modal"
-                title="Cancelar"
-              >
-                <X :size="20" />
-              </button>
-            </div>
-
-            <!-- Resumo da Operação -->
-            <div
-              class="cracha-resumo-box"
-              :class="operacaoPendente === 'abastecimento' ? 'resumo-abast' : 'resumo-residuo'"
-            >
-              <div class="resumo-linha">
-                <span class="resumo-label">Operação:</span>
-                <span class="resumo-val font-bold">
-                  {{
-                    operacaoPendente === 'abastecimento'
-                      ? 'Abastecimento Químico'
-                      : 'Destinação de Resíduo'
-                  }}
-                </span>
-              </div>
-              <div class="resumo-linha">
-                <span class="resumo-label">Produto:</span>
-                <span class="resumo-val font-bold">
-                  {{
-                    operacaoPendente === 'abastecimento' ? formAbast.produto : formResiduo.produto
-                  }}
-                </span>
-              </div>
-              <div class="resumo-linha">
-                <span class="resumo-label">Quantidade:</span>
-                <span class="resumo-val font-bold text-primary">
-                  {{
-                    operacaoPendente === 'abastecimento'
-                      ? formAbast.quantidade
-                      : formResiduo.quantidade
-                  }}
-                  Kg / L
-                </span>
-              </div>
-              <div class="resumo-linha">
-                <span class="resumo-label">Célula / Marca:</span>
-                <span class="resumo-val text-muted">
-                  {{
-                    operacaoPendente === 'abastecimento' ? formAbast.celula : formResiduo.celula
-                  }}
-                  •
-                  {{ operacaoPendente === 'abastecimento' ? formAbast.marca : formResiduo.marca }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Formulário de Leitura / Digitação do Crachá -->
-            <form @submit.prevent="confirmarCrachaESalvar" class="cracha-form">
-              <div class="input-group">
-                <label class="label-cracha"
-                  ><IdCard :size="16" /> Matrícula / Crachá / RFID *</label
-                >
-                <input
-                  ref="inputCrachaRef"
-                  type="text"
-                  v-model="crachaTemp"
-                  class="modern-input input-cracha-destaque"
-                  :class="{ 'input-filled': isCampoPreenchido(crachaTemp) }"
-                  placeholder="Digite a matrícula ou aproxime crachá/RFID..."
-                  required
-                  autofocus
-                />
-                <span class="field-hint-cracha"
-                  >Pressione <strong>Enter</strong> ou clique em Confirmar para salvar</span
-                >
-              </div>
-
-              <div v-if="erroCracha" class="alert-danger alert-cracha">
-                <AlertCircle :size="16" />
-                <span>{{ erroCracha }}</span>
-              </div>
-
-              <div class="cracha-modal-actions">
-                <button
-                  type="button"
-                  @click="fecharModalCracha"
-                  class="btn-secondary"
-                  :disabled="store.loading"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  class="btn-primary"
-                  :class="{ 'btn-amber': operacaoPendente === 'residuo' }"
-                  :disabled="store.loading"
-                >
-                  <Loader2 v-if="store.loading" :size="18" class="spin-icon" />
-                  <CheckCircle2 v-else :size="18" />
-                  {{ store.loading ? 'Salvando...' : 'Confirmar e Salvar' }}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       </Transition>
